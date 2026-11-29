@@ -177,20 +177,54 @@ def get(url, attempts=3):
     raise last
 
 
-def collect_links(page_url):
-    r = get(page_url)
+USE_PROXY = False                      # switches on automatically if the site refuses us
+PROXY_PREFIX = "https://r.jina.ai/"    # free public "reader" service that fetches a page for us
+
+
+def proxy_get(url):
+    """Fetch a public page/PDF through the reader service (returns markdown text)."""
+    r = requests.get(
+        PROXY_PREFIX + url,
+        headers={**HEADERS, "Accept": "text/plain"},
+        timeout=(20, 120),
+    )
     r.raise_for_status()
-    soup = BeautifulSoup(r.text, "html.parser")
+    time.sleep(4)  # stay well under the service's rate limit
+    return r.text
+
+
+def parse_markdown_links(md, base_url):
     links = {}
-    for a in soup.find_all("a", href=True):
-        url = urljoin(page_url, a["href"])
-        label = a.get_text(" ", strip=True)
+    for label, url in re.findall(r"\[([^\]]*)\]\((https?://[^)\s]+|/[^)\s]*)", md):
+        url = urljoin(base_url, url)
         if re.search(LINK_HINTS, norm(label + " " + url)):
             links[url] = label
     return links
 
 
+def collect_links(page_url):
+    global USE_PROXY
+    if not USE_PROXY:
+        try:
+            r = get(page_url)
+            r.raise_for_status()
+            soup = BeautifulSoup(r.text, "html.parser")
+            links = {}
+            for a in soup.find_all("a", href=True):
+                url = urljoin(page_url, a["href"])
+                label = a.get_text(" ", strip=True)
+                if re.search(LINK_HINTS, norm(label + " " + url)):
+                    links[url] = label
+            return links
+        except requests.RequestException as e:
+            print(f"! direct connection failed ({type(e).__name__}); switching to reader proxy", file=sys.stderr)
+            USE_PROXY = True
+    return parse_markdown_links(proxy_get(page_url), page_url)
+
+
 def read_document(url):
+    if USE_PROXY:
+        return proxy_get(url)
     r = get(url)
     r.raise_for_status()
     ctype = r.headers.get("content-type", "").lower()
