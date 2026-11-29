@@ -28,7 +28,7 @@ from pypdf import PdfReader
 # Put the page(s) where the university publishes its calls. Add the English
 # department / Faculty of Letters (FLSHS) news page too if it has its own.
 WATCH_URLS = [
-    "https://uss.rnu.tn/",
+    "https://uss.rnu.tn/news",
 ]
 
 # Words that make a link worth opening (checked on link text + URL).
